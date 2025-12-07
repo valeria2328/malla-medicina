@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Malla curricular - Medicina Humana (Interáctiva)</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f6faf9;
+    --card:#ffffff;
+    --muted:#6b7280;
+    --primary:#7db4a6;
+    --accent:#cde8df;
+    --danger:#ef9a9a;
+    --glass: rgba(255,255,255,0.6);
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+  }
+  html,body{height:100%}
+  body{
+    margin:0;
+    background: linear-gradient(180deg, #f6faf9 0%, #eef7f4 100%);
+    color:#0f172a;
+    padding:24px;
+    box-sizing:border-box;
+  }
+  h1{font-weight:700;margin:0 0 12px 0;color:#064e47}
+  p.lead{margin:0 0 18px 0;color:var(--muted)}
+  .container{display:flex;flex-direction:column;gap:16px;max-width:1400px;margin:0 auto}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .controls{display:flex;gap:8px;align-items:center}
+  button, .btn{
+    background:var(--primary);border:none;color:white;padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:600;
+    box-shadow:0 4px 10px rgba(11,64,55,0.08);
+  }
+  button.secondary{background:#ffffff;color:var(--muted);border:1px solid #e6eef0}
+  button.danger{background:var(--danger)}
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(13, minmax(180px,1fr));
+    gap:14px;
+    align-items:start;
+  }
+  .column{
+    background:linear-gradient(180deg, rgba(255,255,255,0.7), rgba(255,255,255,0.9));
+    border-radius:12px;padding:12px;box-shadow:0 6px 18px rgba(11,64,55,0.04);min-height:120px;
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .col-title{font-size:14px;font-weight:700;color:#064e47;margin-bottom:6px}
+  .course{
+    background:var(--card);border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:8px;
+    border:1px solid rgba(6,78,71,0.03);cursor:pointer;transition:transform .08s, box-shadow .12s;
+    position:relative;
+  }
+  .course:hover{transform:translateY(-3px)}
+  .course.locked{opacity:0.6;cursor:default;transform:none}
+  .course .dot{width:12px;height:12px;border-radius:50%;}
+  .course.approved{background:linear-gradient(90deg, rgba(125,180,166,0.08), rgba(205,232,223,0.08));border:1px solid rgba(125,180,166,0.25)}
+  .course .name{font-size:13px;flex:1}
+  .course .meta{font-size:12px;color:var(--muted);white-space:nowrap}
+  .tooltip{
+    position:absolute;left:100%;top:50%;transform:translate(10px,-50%);min-width:180px;padding:8px;border-radius:8px;
+    background:#0f172a;color:white;font-size:12px;box-shadow:0 8px 30px rgba(2,6,23,0.2);z-index:20;display:none;
+  }
+  .course.locked:hover .tooltip{display:block}
+  .legend{display:flex;gap:12px;align-items:center;color:var(--muted);font-size:13px}
+  .legend .item{display:flex;gap:8px;align-items:center}
+  .reset{background:transparent;border:1px solid rgba(0,0,0,0.06);padding:8px;border-radius:8px;color:var(--muted)}
+  footer{margin-top:18px;color:var(--muted);font-size:13px;text-align:right}
+  @media(max-width:1100px){
+    .grid{grid-template-columns:repeat(6, minmax(160px,1fr));}
+  }
+  @media(max-width:700px){
+    .grid{grid-template-columns:repeat(3, minmax(140px,1fr));}
+    .topbar{flex-direction:column;align-items:flex-start}
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="topbar">
+    <div>
+      <h1>Malla curricular — Medicina Humana</h1>
+      <p class="lead">Haz clic en una materia para marcarla aprobada. Las materias bloqueadas muestran qué requisitos faltan.</p>
+    </div>
+    <div class="controls">
+      <div class="legend">
+        <div class="item"><span style="width:12px;height:12px;border-radius:50%;display:inline-block;background:var(--primary)"></span> Aprobada</div>
+        <div class="item"><span style="width:12px;height:12px;border-radius:50%;display:inline-block;background:#fff;border:1px solid #e6eef0"></span> Pendiente</div>
+        <div class="item"><span style="width:12px;height:12px;border-radius:50%;display:inline-block;background:var(--danger)"></span> Bloqueada</div>
+      </div>
+      <button id="resetBtn" class="secondary" title="Borrar progreso">Reiniciar progreso</button>
+    </div>
+  </div>
+
+  <div id="board" class="grid" aria-live="polite"></div>
+
+  <footer>Progreso guardado en tu navegador (localStorage).</footer>
+</div>
+
+<script>
+/*
+  Malla interactiva - Medicina Humana
+  - Cada curso tiene id, nombre, ciclo, prereqs (array of ids or special tokens)
+  - Se requiere que el usuario apruebe TODOS los prereqs listados para desbloquear
+  - 'ALL_UNTIL_C11' and 'ALL_UNTIL_C12' are special tokens used for Pre-Internado and Internados.
+*/
+
+(function(){
+  // Lista de cursos por ciclo (ids simples, sin espacios largos)
+  const courses = [
+    // Ciclo 1
+    {id:'c1_intro_medicina', name:'Introducción a la medicina', cycle:1, prereqs:[]},
+    {id:'c1_bio_celular', name:'Biología celular y molecular', cycle:1, prereqs:[]},
+    {id:'c1_quimica', name:'Química', cycle:1, prereqs:[]},
+    {id:'c1_matematica', name:'Matemática', cycle:1, prereqs:[]},
+    {id:'c1_lengua', name:'Lengua y oratoria', cycle:1, prereqs:[]},
+    {id:'c1_desempeno', name:'Desempeño Universitario', cycle:1, prereqs:[]},
+
+    // Ciclo 2
+    {id:'c2_morfofi_i', name:'Morfofisiología I', cycle:2, prereqs:['c1_bio_celular']},
+    {id:'c2_anatomia_gen', name:'Anatomía general', cycle:2, prereqs:['c1_bio_celular']},
+    {id:'c2_bioquimica', name:'Bioquímica', cycle:2, prereqs:['c1_quimica']},
+    {id:'c2_redaccion', name:'Redacción general', cycle:2, prereqs:['c1_lengua']},
+    {id:'c2_realidad_nac', name:'Realidad nacional', cycle:2, prereqs:['c1_lengua','c1_desempeno']},
+    {id:'c2_intro_inv', name:'Introducción a la investigación', cycle:2, prereqs:[]},
+
+    // Ciclo 3
+    {id:'c3_morfofi_ii', name:'Morfofisiología II', cycle:3, prereqs:['c2_morfofi_i','c2_anatomia_gen']},
+    {id:'c3_inmunologia', name:'Inmunología', cycle:3, prereqs:['c2_morfofi_i']},
+    {id:'c3_genetica', name:'Genética médica', cycle:3, prereqs:['c1_bio_celular']},
+    {id:'c3_estadistica', name:'Estadística general', cycle:3, prereqs:['c1_matematica']},
+    {id:'c3_filosofia', name:'Filosofía', cycle:3, prereqs:[]},
+    {id:'c3_edu_ambiental', name:'Educación ambiental', cycle:3, prereqs:[]},
+
+    // Ciclo 4
+    {id:'c4_morfofi_iii', name:'Morfofisiología III', cycle:4, prereqs:['c2_morfofi_i','c2_anatomia_gen','c3_morfofi_ii']},
+    {id:'c4_infectologia', name:'Infectología básica', cycle:4, prereqs:['c2_morfofi_i','c2_bioquimica']},
+    {id:'c4_fisiopat_i', name:'Fisiopatología I', cycle:4, prereqs:['c3_morfofi_ii']},
+    {id:'c4_desarrollo_crec', name:'Desarrollo y crecimiento', cycle:4, prereqs:['c1_bio_celular']},
+    {id:'c4_bioetica', name:'Bioética', cycle:4, prereqs:['c1_intro_medicina','c2_redaccion']},
+
+    // Ciclo 5
+    {id:'c5_morfofi_iv', name:'Morfofisiología IV', cycle:5, prereqs:['c4_morfofi_iii']},
+    {id:'c5_fisiopat_ii', name:'Fisiopatología II', cycle:5, prereqs:['c3_morfofi_ii']},
+    {id:'c5_salud_mental', name:'Salud mental', cycle:5, prereqs:['c3_filosofia']},
+    {id:'c5_fund_med_interc', name:'Fundamentos de medicina interc', cycle:5, prereqs:['c2_realidad_nac','c3_filosofia']},
+    {id:'c5_bioestadistica', name:'Bioestadística', cycle:5, prereqs:['c3_estadistica']},
+
+    // Ciclo 6
+    {id:'c6_farmacologia', name:'Farmacología', cycle:6, prereqs:['c4_infectologia']},
+    {id:'c6_semiologia', name:'Semiología', cycle:6, prereqs:['c3_morfofi_ii','c3_inmunologia','c4_fisiopat_i','c4_morfofi_iii','c5_morfofi_iv','c5_fisiopat_ii']},
+    {id:'c6_anat_pat', name:'Anatomía patológica', cycle:6, prereqs:['c5_fisiopat_ii']},
+    {id:'c6_apoyo_diag', name:'Apoyo al diagnóstico', cycle:6, prereqs:['c5_morfofi_iv']},
+    {id:'c6_semi_sim', name:'Semiología basada en la simulación', cycle:6, prereqs:['c3_morfofi_ii','c3_inmunologia','c4_morfofi_iii','c4_fisiopat_i','c5_morfofi_iv','c5_fisiopat_ii']},
+
+    // Ciclo 7
+    {id:'c7_med_int_i', name:'Medicina Interna I', cycle:7, prereqs:['c6_semiologia','c6_anat_pat','c6_semi_sim']},
+    {id:'c7_epidemiologia', name:'Epidemiología', cycle:7, prereqs:['c5_bioestadistica']},
+    {id:'c7_nutricion', name:'Nutrición y prácticas saludables', cycle:7, prereqs:['c6_farmacologia']},
+    {id:'c7_seg_paciente', name:'Seguridad del paciente', cycle:7, prereqs:['c4_bioetica']},
+    {id:'c7_metodologia_inv', name:'Metodología de la investigación', cycle:7, prereqs:['c5_bioestadistica']},
+
+    // Ciclo 8
+    {id:'c8_med_int_ii', name:'Medicina Interna II', cycle:8, prereqs:['c7_med_int_i']},
+    {id:'c8_salud_publica', name:'Salud pública', cycle:8, prereqs:['c7_epidemiologia']},
+    {id:'c8_atencion_primaria', name:'Atención primaria en salud', cycle:8, prereqs:['c7_epidemiologia']},
+    {id:'c8_med_evidencia', name:'Medicina basada en la evidencia', cycle:8, prereqs:['c7_metodologia_inv','c7_epidemiologia']},
+
+    // Ciclo 9
+    {id:'c9_med_int_iii', name:'Medicina Interna III', cycle:9, prereqs:['c8_med_int_ii']},
+    {id:'c9_sim_clinica', name:'Simulación clínica integrada', cycle:9, prereqs:['c8_med_int_ii']},
+    {id:'c9_med_legal', name:'Medicina legal', cycle:9, prereqs:['c4_bioetica','c6_semiologia','c6_semi_sim']},
+    {id:'c9_terapeutica', name:'Terapeutica', cycle:9, prereqs:['c8_med_int_ii']},
+    {id:'c9_tesis_i', name:'Tesis I', cycle:9, prereqs:['c8_med_evidencia']},
+
+    // Ciclo 10
+    {id:'c10_cirugia', name:'Cirugía', cycle:10, prereqs:['c9_med_int_iii','c9_sim_clinica']},
+    {id:'c10_analisis_casos_i', name:'Análisis de casos I', cycle:10, prereqs:['c9_med_int_iii','c9_sim_clinica']},
+    {id:'c10_ecografia', name:'Ecografía', cycle:10, prereqs:['c6_apoyo_diag','c6_semiologia']},
+    {id:'c10_sim_quirurgica', name:'Simulación quirúrgica', cycle:10, prereqs:['c9_med_int_iii','c9_sim_clinica']},
+    {id:'c10_cuidados_paliativos', name:'Cuidados paliativos y rehabilitación física', cycle:10, prereqs:['c4_bioetica','c9_terapeutica']},
+
+    // Ciclo 11
+    {id:'c11_pediatria', name:'Pediatría', cycle:11, prereqs:['c9_med_int_iii','c9_sim_clinica']},
+    {id:'c11_gineco', name:'Ginecología y obstetricia', cycle:11, prereqs:['c10_cirugia','c10_sim_quirurgica']},
+    {id:'c11_sim_pediatrica', name:'Simulación pediátrica', cycle:11, prereqs:['c9_med_int_iii','c9_sim_clinica']},
+    {id:'c11_sim_gineco', name:'Simulación gineco-obstetricia', cycle:11, prereqs:['c10_cirugia','c10_sim_quirurgica']},
+    {id:'c11_tesis_ii', name:'Tesis II', cycle:11, prereqs:['c9_tesis_i']},
+
+    // Ciclo 12
+    {id:'c12_pre_internado', name:'Pre Internado (requiere todos los cursos hasta ciclo 11)', cycle:12, prereqs:['ALL_UNTIL_C11']},
+    {id:'c12_analisis_casos_ii', name:'Análisis de casos II', cycle:12, prereqs:['c10_analisis_casos_i']},
+    {id:'c12_informatica_bio', name:'Informática biomédica', cycle:12, prereqs:['c8_atencion_primaria']},
+    {id:'c12_gerencia', name:'Gerencia en salud', cycle:12, prereqs:['c8_atencion_primaria']},
+
+    // Ciclo 13
+    {id:'c13_internado_med', name:'Internado en medicina (requiere todos hasta ciclo 12)', cycle:13, prereqs:['ALL_UNTIL_C12']},
+    {id:'c13_internado_cirugia', name:'Internado en cirugía (requiere todos hasta ciclo 12)', cycle:13, prereqs:['ALL_UNTIL_C12']},
+    {id:'c13_internado_pediatria', name:'Internado en pediatría (requiere todos hasta ciclo 12)', cycle:13, prereqs:['ALL_UNTIL_C12']},
+    {id:'c13_internado_gineco', name:'Internado en ginecología y obstetricia (requiere todos hasta ciclo 12)', cycle:13, prereqs:['ALL_UNTIL_C12']},
+    {id:'c13_trabajo_inv', name:'Trabajo de investigación (requiere todos hasta ciclo 12)', cycle:13, prereqs:['ALL_UNTIL_C12']},
+  ];
+
+  // Construimos un map id->course
+  const courseById = {};
+  courses.forEach(c => courseById[c.id] = c);
+
+  // helper: obtener lista de ids de cursos hasta un ciclo (inclusive)
+  function idsUntilCycle(maxCycle){
+    return courses.filter(c => c.cycle <= maxCycle).map(c => c.id);
+  }
+
+  // localStorage key
+  const STORAGE_KEY = 'malla_med_progress_v1';
+
+  // Cargar progreso guardado (set of approved ids)
+  let approved = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'));
+
+  // Util: chequear si curso desbloqueado (todos sus prereqs aprobados)
+  function isUnlocked(course){
+    const prereqs = course.prereqs || [];
+    for (let p of prereqs){
+      if (p === 'ALL_UNTIL_C11'){
+        const needed = idsUntilCycle(11);
+        for (let id of needed) if (!approved.has(id)) return false;
+      } else if (p === 'ALL_UNTIL_C12'){
+        const needed = idsUntilCycle(12);
+        for (let id of needed) if (!approved.has(id)) return false;
+      } else {
+        if (!approved.has(p)) return false;
+      }
+    }
+    return true;
+  }
+
+  // Obtener lista de prereqs faltantes (nombres)
+  function missingPrereqs(course){
+    const miss = [];
+    for (let p of course.prereqs || []){
+      if (p === 'ALL_UNTIL_C11'){
+        const needed = idsUntilCycle(11);
+        for (let id of needed) if (!approved.has(id)) miss.push(courseById[id]?.name || id);
+      } else if (p === 'ALL_UNTIL_C12'){
+        const needed = idsUntilCycle(12);
+        for (let id of needed) if (!approved.has(id)) miss.push(courseById[id]?.name || id);
+      } else {
+        if (!approved.has(p)) miss.push(courseById[p]?.name || p);
+      }
+    }
+    // unique
+    return [...new Set(miss)];
+  }
+
+  // when a course is unapproved, recursively unapprove all dependents
+  function cascadeUnapprove(courseId){
+    // find dependents: courses that list courseId in their prereqs (or ALL ranges)
+    let changed = false;
+    courses.forEach(c => {
+      // if c is approved and has courseId in its prereqs -> unapprove and cascade
+      const prereqs = c.prereqs || [];
+      if (approved.has(c.id)){
+        // if any of its prereqs is not met now -> unapprove
+        if (!isUnlocked(c)){
+          approved.delete(c.id);
+          changed = true;
+          cascadeUnapprove(c.id);
+        }
+      }
+    });
+    return changed;
+  }
+
+  // Save to localStorage
+  function save(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([...approved]));
+  }
+
+  // Render board
+  const board = document.getElementById('board');
+
+  function render(){
+    board.innerHTML = '';
+    // group by cycle (1..13)
+    for (let cycle=1; cycle<=13; cycle++){
+      const col = document.createElement('div');
+      col.className = 'column';
+      const title = document.createElement('div');
+      title.className = 'col-title';
+      title.textContent = 'Ciclo ' + cycle;
+      col.appendChild(title);
+
+      // courses in this cycle
+      const list = courses.filter(c => c.cycle === cycle);
+      list.forEach(c => {
+        const card = document.createElement('div');
+        card.className = 'course';
+        card.dataset.id = c.id;
+
+        const unlocked = isUnlocked(c);
+        if (!unlocked) card.classList.add('locked');
+        if (approved.has(c.id)) card.classList.add('approved');
+
+        // dot color
+        const dot = document.createElement('div');
+        dot.className = 'dot';
+        if (approved.has(c.id)) dot.style.background = 'linear-gradient(180deg,#2d7f6b,#7db4a6)';
+        else if (!unlocked) dot.style.background = 'var(--danger)';
+        else dot.style.background = '#e6eef0';
+
+        const name = document.createElement('div');
+        name.className = 'name';
+        name.textContent = c.name;
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = approved.has(c.id) ? 'Aprobada' : (unlocked ? 'Disponible' : 'Bloqueada');
+
+        card.appendChild(dot);
+        card.appendChild(name);
+        card.appendChild(meta);
+
+        // tooltip for locked
+        if (!unlocked){
+          const tip = document.createElement('div');
+          tip.className = 'tooltip';
+          const miss = missingPrereqs(c);
+          tip.innerHTML = '<strong>Faltan:</strong><br>' + (miss.length ? ('• ' + miss.join('<br>• ')) : 'Requisitos no cumplidos');
+          card.appendChild(tip);
+        }
+
+        // click behavior
+        card.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          // if locked -> show a small visual feedback (shake) and do nothing
+          if (!isUnlocked(c)){
+            // tiny shake
+            card.animate([
+              { transform: 'translateX(0px)' },
+              { transform: 'translateX(-6px)' },
+              { transform: 'translateX(6px)' },
+              { transform: 'translateX(0px)' }
+            ], {duration:260, iterations:1});
+            // also show a small tooltip-like alert (non-blocking)
+            const missing = missingPrereqs(c);
+            const msg = missing.length ? ('Requisitos faltantes:\\n- ' + missing.slice(0,6).join('\\n- ')) : 'Requisitos no cumplidos.';
+            // use alert for clarity
+            alert('No puedes aprobar "' + c.name + '".\\n' + msg);
+            return;
+          }
+
+          // toggle approved
+          if (approved.has(c.id)){
+            // unapprove -> remove and cascade
+            approved.delete(c.id);
+            cascadeUnapprove(c.id);
+          } else {
+            approved.add(c.id);
+          }
+          save();
+          render();
+        });
+
+        col.appendChild(card);
+      });
+
+      board.appendChild(col);
+    }
+  }
+
+  // Reset button
+  document.getElementById('resetBtn').addEventListener('click', ()=>{
+    if (!confirm('¿Estás segura de que quieres reiniciar todo el progreso?')) return;
+    approved = new Set();
+    save();
+    render();
+  });
+
+  // initial render
+  render();
+
+  // expose for debugging in console (optional)
+  window._malla = {courses, approved, save, render};
+
+})();
+</script>
+</body>
+</html>
